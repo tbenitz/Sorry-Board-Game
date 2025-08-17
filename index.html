@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Sorry! — Dice Edition</title>
+<style>
+  :root{
+    --bg:#0e1117; --panel:#141925; --ink:#e7eaf0; --muted:#9aa4b2; --accent:#3b82f6;
+    --ring:rgba(59,130,246,.35); --win:#22c55e; --danger:#ef4444;
+    --red:#ef4444; --blue:#3b82f6; --green:#22c55e; --yellow:#facc15;
+    --cell:#2a3248; --cellHi:#364166; --shadow:0 12px 30px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:
+      radial-gradient(1200px 1200px at 20% 10%, #172036 0%, #0e1117 55%),
+      radial-gradient(1200px 1200px at 90% 90%, #101420 0%, #0e1117 60%);
+    color:var(--ink); font:500 14px/1.4 ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial;
+    display:flex; flex-direction:column; gap:16px
+  }
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.07)}
+  header h1{font-size:16px;margin:0;font-weight:700}
+  .controls{display:flex;gap:8px;align-items:center}
+  button{
+    appearance:none;border:1px solid rgba(255,255,255,.1);background:#1a2235;color:var(--ink);
+    padding:10px 14px;border-radius:12px;cursor:pointer;font-weight:600;letter-spacing:.3px;
+    box-shadow:var(--shadow);transition:transform .12s ease,border-color .2s ease, background .2s ease
+  }
+  button:hover{transform:translateY(-1px);border-color:var(--ring)}
+  .ghost{background:transparent}
+  .accent{background:linear-gradient(180deg,#3b82f6,#2563eb);border-color:#2563eb}
+  .danger{background:linear-gradient(180deg,#ef4444,#dc2626);border-color:#b91c1c}
+  main{flex:1;display:grid;grid-template-columns:1fr 340px;gap:16px;padding:0 16px 16px}
+  @media (max-width:1100px){ main{grid-template-columns:1fr} }
+  .boardWrap{display:flex;align-items:center;justify-content:center;width:100%;min-height:560px;position:relative}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.08);border-radius:20px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .side{padding:16px;display:flex;flex-direction:column;gap:14px;min-height:360px}
+  .side h2{margin:0 0 6px 0;font-size:14px;letter-spacing:.4px;text-transform:uppercase;color:var(--muted)}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pill{display:inline-flex;align-items:center;gap:8px;padding:8px 10px;border-radius:999px;background:#1b2234;border:1px solid rgba(255,255,255,.08);font-weight:600;font-size:12px}
+  .dot{width:10px;height:10px;border-radius:50%}
+  .log{background:#0e1423;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:10px;height:280px;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+  .status{position:absolute;left:12px;top:12px;padding:6px 10px;border-radius:999px;background:#0d1426;border:1px solid rgba(255,255,255,.08);font-weight:700;font-size:12px}
+  svg#board{width:min(90vmin,900px);aspect-ratio:1/1;display:block}
+  .cell{fill:var(--cell);stroke:#111827;stroke-width:1}
+  .cell.safe{fill:#1f2a44}
+  .cell.hi{fill:var(--cellHi)}
+  .slide{stroke-width:40;stroke-linecap:round;fill:none;opacity:0.6;}
+  .slideRed{stroke:var(--red)}
+  .slideBlue{stroke:var(--blue)}
+  .slideGreen{stroke:var(--green)}
+  .slideYellow{stroke:var(--yellow)}
+  .homeTriangle{fill:none;stroke:#1f2a44;stroke-width:2}
+  .label{fill:#c8d1e7;font:700 9px ui-sans-serif,system-ui;pointer-events:none}
+  .piece{stroke:#0b0f19;stroke-width:2;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6));cursor:pointer;transition:transform .08s ease}
+  .piece.locked{opacity:.6;cursor:not-allowed}
+  .glow{filter: drop-shadow(0 0 6px rgba(255,255,255,.6))}
+  .dice{fill:#f5f7ff;stroke:#2b3552;stroke-width:3}
+  .diceDot{fill:#111827}
+  .rollBtn{position:absolute;inset:auto 0 14px 0;display:flex;justify-content:center}
+  .rollBtn button{padding:10px 20px}
+  .modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,12,18,.65);backdrop-filter:blur(8px);z-index:50}
+  .modal .box{width:min(820px,96vw);background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.1);border-radius:18px;box-shadow:var(--shadow);padding:16px}
+  .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  @media (max-width:700px){ .grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  select,input[type="text"]{width:100%;padding:10px 12px;background:#101625;color:var(--ink);border:1px solid rgba(255,255,255,.12);border-radius:12px;font-weight:600}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+  <header>
+    <h1>Sorry! — Dice Edition</h1>
+    <div class="controls">
+      <span class="pill"><span class="dot" style="background:#fff"></span>Roll <b>6</b> to leave Start + extra roll</span>
+      <button id="newGame" class="ghost">New Game</button>
+      <button id="reset" class="danger">Reset</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="boardWrap card">
+      <div id="status" class="status">Set up players, then press Start</div>
+      <svg id="board" viewBox="0 0 900 900" aria-label="Sorry board"></svg>
+      <div class="rollBtn"><button id="roll" class="accent" disabled>Roll Dice</button></div>
+    </div>
+    <aside class="side card">
+      <h2>Players</h2>
+      <div id="playersRow" class="row"></div>
+      <h2>Turn</h2>
+      <div class="row">
+        <span id="turnPill" class="pill"><span class="dot" style="background:#777"></span><span id="turnName">—</span></span>
+        <span id="rollPill" class="pill">Roll: —</span>
+      </div>
+      <h2>Log</h2>
+      <div id="log" class="log" aria-live="polite"></div>
+    </aside>
+  </main>
+
+  <div id="setupModal" class="modal">
+    <div class="box">
+      <h3>Game Setup</h3>
+      <p style="opacity:.8;margin:.2em 0">Choose Human / AI / Off for each color. 2–4 total.</p>
+      <div class="grid" id="setupGrid"></div>
+      <div class="row" style="justify-content:flex-end; margin-top:10px">
+        <button id="start" class="accent">Start Game</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ===== Basic helpers & state ===== */
+function getCS(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+
+var COLORS=[{key:'red',name:'Red',hex:getCS('--red')},{key:'blue',name:'Blue',hex:getCS('--blue')},{key:'yellow',name:'Yellow',hex:getCS('--yellow')},{key:'green',name:'Green',hex:getCS('--green')}];
+var BOARD={size:900,margin:30,grid:16,cell: (900-60)/16};
+var TRACK_LEN=60, SAFE_LEN=5, START_IDX=[0,15,30,45];
+var SLIDES=buildSlides();
+
+var state={players:[],turn:0,awaitingRoll:false,lastRoll:null,diceValue:1,rngSeed:Date.now()%2147483647};
+
+function log(msg){var el=document.getElementById('log');var p=document.createElement('p');p.textContent=msg;el.appendChild(p);el.scrollTop=el.scrollHeight;}
+function rnd(){state.rngSeed=(state.rngSeed*48271)%2147483647;return state.rngSeed/2147483647;}
+function mod(n,m){return ((n%m)+m)%m;}
+
+/* ===== Board geometry ===== */
+function buildTrackPositions(){
+  var pts=[], s=BOARD.cell, M=BOARD.margin, i;
+  for(i=0; i<15; i++) pts.push([M + i*s, M]);         // Top, 15 cells (0-14)
+  for(i=0; i<15; i++) pts.push([M + 15*s, M + i*s]);   // Right, 15 cells (15-29)
+  for(i=15; i>0; i--) pts.push([M + i*s, M + 15*s]);  // Bottom, 15 cells (30-44)
+  for(i=15; i>0; i--) pts.push([M, M + i*s]);         // Left, 15 cells (45-59)
+  return pts;
+}
+var TRACK_POS=buildTrackPositions();
+
+function safeLaneBaseFor(playerIndex){
+  var start=START_IDX[playerIndex];
+  var entry=mod(start-1,TRACK_LEN);
+  var xy=TRACK_POS[entry], x=xy[0], y=xy[1];
+  var dx=0,dy=0,step=BOARD.cell;
+  if(entry<15){dy=+step;} else if(entry<30){dx=-step;} else if(entry<45){dy=-step;} else {dx=+step;}
+  var arr=[],k; for(k=1;k<=SAFE_LEN;k++) arr.push([x+dx*k,y+dy*k]);
+  return {entry:entry,points:arr};
+}
+var SAFE_LANES=[0,1,2,3].map(function(i){return safeLaneBaseFor(i);});
+
+function buildSlides(){
+  var slides=[],c,base;
+  for(c=0;c<4;c++){
+    base=START_IDX[c];
+    slides.push({start:mod(base+2,TRACK_LEN),len:4,color:c});
+    slides.push({start:mod(base+8,TRACK_LEN),len:5,color:c});
+  }
+  return slides;
+}
+
+function slideAt(idx){
+    for(var k=0; k<SLIDES.length; k++){
+        if(SLIDES[k].start === mod(idx,TRACK_LEN)) return SLIDES[k];
+    }
+    return null;
+}
+
+function slideFrom(idx, playerIndex){
+    var s = slideAt(idx);
+    if(s && s.color !== playerIndex){
+        var end = mod(idx + s.len - 1, TRACK_LEN);
+        return {start:s.start, len:s.len, color:s.color, end:end};
+    }
+    return null;
+}
+
+/* ===== SVG helpers/render ===== */
+var svgNS="http://www.w3.org/2000/svg", board=document.getElementById('board');
+function rect(x,y,w,h,r,cls){var el=document.createElementNS(svgNS,'rect');el.setAttribute('x',x);el.setAttribute('y',y);el.setAttribute('width',w);el.setAttribute('height',h);el.setAttribute('rx',r||0);if(cls)el.setAttribute('class',cls);return el;}
+function circle(x,y,r,cls){var el=document.createElementNS(svgNS,'circle');el.setAttribute('cx',x);el.setAttribute('cy',y);el.setAttribute('r',r);if(cls)el.setAttribute('class',cls);return el;}
+function polygon(points,cls){var el=document.createElementNS(svgNS,'polygon');var arr=[],i;for(i=0;i<points.length;i++)arr.push(points[i][0]+','+points[i][1]);el.setAttribute('points',arr.join(' '));if(cls)el.setAttribute('class',cls);return el;}
+function textEl(x,y,text,cls){var el=document.createElementNS(svgNS,'text');el.setAttribute('x',x);el.setAttribute('y',y);if(cls)el.setAttribute('class',cls);el.textContent=text;return el;}
+function triangle(cx,cy,size,cls){
+  var h=size*Math.sqrt(3)/2;
+  var points=[[cx,cy-h],[cx-size/2,cy+h/2],[cx+size/2,cy+h/2]];
+  return polygon(points,cls);
+}
+
+function clearBoard(){while(board.firstChild)board.removeChild(board.firstChild);}
+
+function drawBoard(){
+  clearBoard();
+  var base=rect(30,30,840,840,22,''); base.setAttribute('fill','#0b1020'); base.setAttribute('stroke','#1f2a44'); base.setAttribute('stroke-width','3'); board.appendChild(base);
+  var i,p,x,y;
+  for(i=0;i<TRACK_LEN;i++){p=TRACK_POS[i];x=p[0];y=p[1];board.appendChild(rect(x+4,y+4,BOARD.cell-8,BOARD.cell-8,8,'cell'));}
+  // slides
+  var s, startPt, endPt, path, d;
+  for(s of SLIDES) {
+      startPt = TRACK_POS[s.start];
+      endPt = TRACK_POS[mod(s.start + s.len - 1, TRACK_LEN)];
+      path = document.createElementNS(svgNS, 'path');
+      d = `M ${startPt[0] + BOARD.cell/2} ${startPt[1] + BOARD.cell/2} L ${endPt[0] + BOARD.cell/2} ${endPt[1] + BOARD.cell/2}`;
+      path.setAttribute('d', d);
+      path.setAttribute('class', 'slide ' + ['slideRed','slideBlue','slideYellow','slideGreen'][s.color]);
+      board.appendChild(path);
+  }
+  
+  for(var pIdx=0; pIdx<4; pIdx++){
+    // safe lanes + entry highlight
+    var lane=SAFE_LANES[pIdx];
+    for(i=0;i<lane.points.length;i++){
+      var xy=lane.points[i];
+      board.appendChild(rect(xy[0]+6,xy[1]+6,BOARD.cell-12,BOARD.cell-12,8,'cell safe'));
+    }
+    var ent=TRACK_POS[lane.entry];
+    var hi=rect(ent[0]+4,ent[1]+4,BOARD.cell-8,BOARD.cell-8,8,'cell hi'); hi.setAttribute('opacity','.28'); board.appendChild(hi);
+    
+    // home areas
+    var homeX=BOARD.margin+(pIdx === 0 || pIdx === 2 ? 3 : 12)*BOARD.cell,
+        homeY=BOARD.margin+(pIdx === 0 || pIdx === 1 ? 3 : 12)*BOARD.cell;
+    board.appendChild(triangle(homeX+BOARD.cell/2,homeY+BOARD.cell/2,BOARD.cell*1.8,'homeTriangle'));
+    var cellOff=BOARD.cell*0.3;
+    var homeCells=[[0,-cellOff],[0,cellOff],[-cellOff,0],[cellOff,0]];
+    for(i=0;i<4;i++){
+      board.appendChild(circle(homeX+BOARD.cell/2+homeCells[i][0],homeY+BOARD.cell/2+homeCells[i][1],pieceRadius(),'cell safe'));
+    }
+
+    // start pads
+    var sx0=BOARD.margin+(pIdx === 0 || pIdx === 2 ? 1 : 13)*BOARD.cell,
+        sy0=BOARD.margin+(pIdx === 0 || pIdx === 1 ? 1 : 13)*BOARD.cell;
+    var pad=rect(sx0,sy0,BOARD.cell*2,BOARD.cell*2,12,'');
+    pad.setAttribute('fill',COLORS[pIdx].hex); pad.setAttribute('opacity','.22'); board.appendChild(pad);
+    var lbl=textEl(sx0+6,sy0+14,COLORS[pIdx].name+" Start",'label'); lbl.setAttribute('opacity','.85'); board.appendChild(lbl);
+  }
+  drawDice();
+}
+
+function drawDice(){
+  var cx=450,cy=450,size=100;
+  var dice=rect(cx-size/2,cy-size/2,size,size,12,'dice'); board.appendChild(dice);
+  var dots=[],value=state.diceValue;
+  if(value===1) dots=[[0,0]];
+  else if(value===2) dots=[[-0.3,-0.3],[0.3,0.3]];
+  else if(value===3) dots=[[-0.3,-0.3],[0,0],[0.3,0.3]];
+  else if(value===4) dots=[[-0.3,-0.3],[-0.3,0.3],[0.3,-0.3],[0.3,0.3]];
+  else if(value===5) dots=[[-0.3,-0.3],[-0.3,0.3],[0,0],[0.3,-0.3],[0.3,0.3]];
+  else if(value===6) dots=[[-0.3,-0.3],[-0.3,0],[0.3,-0.3],[0.3,0],[-0.3,0.3],[0.3,0.3]];
+  for(var i=0;i<dots.length;i++){
+    var dot=circle(cx+dots[i][0]*size*0.4,cy+dots[i][1]*size*0.4,size*0.1,'diceDot');
+    board.appendChild(dot);
+  }
+}
+
+/* ===== Game flow ===== */
+function setRollPill(v){document.getElementById('rollPill').textContent="Roll: "+v;}
+function curPlayer(){return state.players[state.turn];}
+function updateTurnUI(){
+  if(!state.players || state.players.filter(p=>p.active).length === 0){
+    document.getElementById('turnPill').innerHTML='<span class="dot" style="background:#777"></span><span>—</span>';
+    document.getElementById('status').textContent='Set up players, then press Start';
+    document.getElementById('roll').disabled=true;
+    return;
+  }
+  var p=curPlayer();
+  document.getElementById('turnPill').innerHTML='<span class="dot" style="background:'+p.color.hex+'"></span><span>'+p.name+'</span>';
+  document.getElementById('status').textContent=p.name+"'s turn — click Roll Dice";
+  document.getElementById('roll').disabled = !p.active || isGameOver();
+}
+
+function nextTurn(){
+  state.awaitingRoll=true; setRollPill('—');
+  var tries=0;
+  do {
+    state.turn=(state.turn+1)%state.players.length;
+    tries++;
+  } while((!state.players[state.turn].active || state.players[state.turn].finished) && tries < 8);
+  
+  updateTurnUI();
+  var p=curPlayer();
+  if(p.isAI && p.active && !p.finished && !isGameOver()) {
+    setTimeout(function(){ document.getElementById('roll').click(); }, 450);
+  }
+}
+
+function rollDice(){
+  var btn=document.getElementById('roll'); btn.disabled=true;
+  var result=1+Math.floor(rnd()*6);
+  var steps=8, interval=100;
+  var rollInterval=setInterval(function(){
+    state.diceValue=1+Math.floor(Math.random()*6);
+    clearBoard(); drawBoard(); drawPieces();
+    steps--;
+    if(steps<=0){
+      clearInterval(rollInterval);
+      state.diceValue=result; setRollPill(result); log(curPlayer().name+" rolled "+result);
+      clearBoard(); drawBoard(); drawPieces();
+      afterRoll(result);
+    }
+  }, interval);
+}
+
+/* ===== Setup UI ===== */
+var setupGrid=document.getElementById('setupGrid');
+function buildSetupUI(){
+  setupGrid.innerHTML='';
+  var i,c,card;
+  for(i=0;i<COLORS.length;i++){
+    c=COLORS[i];
+    card=document.createElement('div'); card.className='card'; card.style.padding='12px';
+    card.innerHTML=
+    '<div class="row" style="justify-content:space-between;gap:8px">'+
+      '<div class="pill"><span class="dot" style="background:'+c.hex+'"></span><b>'+c.name+'</b></div>'+
+      '<select id="mode_'+i+'"><option value="human">Human</option><option value="ai">AI</option><option value="off" '+(i > 1 ? 'selected' : '')+'>Off</option></select>'+
+    '</div>'+
+    '<div style="margin-top:8px"><input type="text" id="name_'+i+'" placeholder="'+c.name+' name (optional)"/></div>';
+    setupGrid.appendChild(card);
+  }
+}
+
+function newStateFromSetup(){
+  var cfg = Array.from({length: 4}, (_, i) => ({
+      mode: document.getElementById('mode_'+i).value,
+      name: document.getElementById('name_'+i).value.trim()
+  }));
+
+  var activePlayerCount = cfg.filter(c => c.mode !== 'off').length;
+  if (activePlayerCount < 2) {
+      alert('Enable at least 2 players.');
+      return false;
+  }
+
+  state.players = [];
+  for(var i=0; i<4; i++){
+      var c = cfg[i];
+      state.players.push({
+          id: i, // id is now the same as color index (0=R, 1=B, 2=Y, 3=G)
+          color: COLORS[i],
+          name: (c.name ? c.name : COLORS[i].name),
+          isAI: (c.mode === 'ai'),
+          active: (c.mode !== 'off'),
+          pawns: Array.from({length: 4}, () => ({where:'start', t:null, s:null})),
+          sixes: 0,
+          finished: false
+      });
+  }
+  
+  state.turn = -1; // Will be incremented to first active player in nextTurn()
+  state.awaitingRoll=true;
+  state.lastRoll=null;
+  state.diceValue=1;
+  state.rngSeed=Date.now()%2147483647;
+  document.getElementById('log').innerHTML='';
+  
+  drawBoard();
+  drawPieces();
+  updatePlayersRow();
+  nextTurn();
+  
+  return true;
+}
+
+function updatePlayersRow(){
+  var wrap=document.getElementById('playersRow'); wrap.innerHTML='';
+  state.players.forEach(p => {
+    if (p.active) {
+      var el=document.createElement('span'); el.className='pill';
+      el.innerHTML='<span class="dot" style="background:'+p.color.hex+'"></span>'+p.name+(p.isAI?' (AI)':'');
+      wrap.appendChild(el);
+    }
+  });
+}
+
+/* ===== Pieces draw & coords ===== */
+function pieceRadius(){return Math.max(12,BOARD.cell*0.28);}
+function drawPieces(){
+  var olds=[].slice.call(board.querySelectorAll('.piece')); var k; for(k=0;k<olds.length;k++) olds[k].remove();
+  
+  state.players.forEach(p => {
+    if (p.active) {
+      p.pawns.forEach((pawn, idx) => {
+        var xy = pawnXY(p.id, pawn, idx);
+        var circ = circle(xy.x, xy.y, pieceRadius(), 'piece');
+        circ.setAttribute('fill', p.color.hex);
+        circ.setAttribute('data-player', p.id);
+        circ.setAttribute('data-pawn', idx);
+        if(pawn.where === 'home') circ.setAttribute('opacity','0.85');
+        board.appendChild(circ);
+      });
+    }
+  });
+}
+function pawnXY(playerIndex,pawn,ordinal){
+  if(pawn.where==='start'){
+    var sx0=BOARD.margin+(playerIndex === 0 || playerIndex === 2 ? 1 : 13)*BOARD.cell,
+        sy0=BOARD.margin+(playerIndex === 0 || playerIndex === 1 ? 1 : 13)*BOARD.cell;
+    var off=BOARD.cell*0.5, grid=[[-off,-off],[off,-off],[-off,off],[off,off]];
+    var g=grid[ordinal]; return {x:sx0+BOARD.cell+g[0],y:sy0+BOARD.cell+g[1]};
+  }
+  if(pawn.where==='track'){
+    var tp=TRACK_POS[pawn.t]; return {x:tp[0]+BOARD.cell/2,y:tp[1]+BOARD.cell/2};
+  }
+  if(pawn.where==='safe'){
+    var lane=SAFE_LANES[playerIndex], lp=lane.points[pawn.s]; return {x:lp[0]+BOARD.cell/2,y:lp[1]+BOARD.cell/2};
+  }
+  
+  var homeX=BOARD.margin+(playerIndex === 0 || playerIndex === 2 ? 3 : 12)*BOARD.cell,
+      homeY=BOARD.margin+(playerIndex === 0 || playerIndex === 1 ? 3 : 12)*BOARD.cell;
+  var cellOff=BOARD.cell*0.3, grid2=[[0,-cellOff],[0,cellOff],[-cellOff,0],[cellOff,0]];
+  var gg=grid2[ordinal]; return {x:homeX+BOARD.cell/2+gg[0],y:homeY+BOARD.cell/2+gg[1]};
+}
+
+/* ===== Move generation / rules ===== */
+function occupancy(){
+  var occT=new Map(), occS=[new Map(),new Map(),new Map(),new Map()];
+  state.players.forEach((pl, pi) => {
+    if (pl.active) {
+      pl.pawns.forEach((pw, qi) => {
+        if(pw.where==='track') occT.set(pw.t,{player:pi, pawn:qi});
+        else if(pw.where==='safe') occS[pi].set(pw.s,{player:pi, pawn:qi});
+      });
+    }
+  });
+  return {occT:occT,occS:occS};
+}
+
+function legalMovesFor(playerIndex,roll){
+  var moves=[], P=state.players[playerIndex], oc=occupancy(), occT=oc.occT, occS=oc.occS;
+  
+  if(roll===6){
+    P.pawns.forEach((pawn, i) => {
+      if(pawn.where==='start'){
+          var dest=START_IDX[playerIndex];
+          var occ=occT.get(dest);
+          if(!occ || occ.player !== playerIndex){
+              var sl=slideFrom(dest,playerIndex);
+              var toTrack=sl?sl.end:dest;
+              var occ2=occT.get(toTrack);
+              if(!occ2 || occ2.player !== playerIndex) {
+                  moves.push({pawn:i,from:clonePawn(pawn),to:{where:'track',t:toTrack},slide:sl});
+              }
+          }
+      }
+    });
+  }
+
+  P.pawns.forEach((pawn, i) => {
+    if(pawn.where==='track'){
+      var sim=simulateAdvanceTrack(pawn.t,playerIndex,roll);
+      if(sim&&sim.valid){
+        if(sim.finalWhere==='track'){
+            var occ=occT.get(sim.finalTrack);
+            if(!occ || occ.player !== playerIndex) {
+                moves.push({pawn:i,from:clonePawn(pawn),to:{where:'track',t:sim.finalTrack},slide:(sim.slide||null)});
+            }
+        }else if(sim.finalWhere==='safe'){
+            if(!occS[playerIndex].get(sim.finalSafe)) moves.push({pawn:i,from:clonePawn(pawn),to:{where:'safe',s:sim.finalSafe}});
+        } else if(sim.finalWhere==='home'){
+            moves.push({pawn:i,from:clonePawn(pawn),to:{where:'home'}});
+        }
+      }
+    }else if(pawn.where==='safe'){
+      var target=pawn.s+roll;
+      if(target<SAFE_LEN){
+          var blocked=false;
+          for(var step=pawn.s+1;step<=target;step++){if(occS[playerIndex].get(step)){blocked=true;break;}}
+          if(!blocked) moves.push({pawn:i,from:clonePawn(pawn),to:{where:'safe',s:target}});
+      }
+      else if(target===SAFE_LEN){
+          var blocked=false;
+          for(var step=pawn.s+1;step<SAFE_LEN;step++){if(occS[playerIndex].get(step)){blocked=true;break;}}
+          if(!blocked) moves.push({pawn:i,from:clonePawn(pawn),to:{where:'home'}});
+      }
+    }
+  });
+  return moves;
+}
+
+function clonePawn(p){return {where:p.where,t:p.t,s:p.s};}
+
+function simulateAdvanceTrack(startIdx, playerIndex, roll) {
+    var entry = SAFE_LANES[playerIndex].entry;
+    var distToEntry = mod(entry - startIdx, TRACK_LEN);
+
+    if (roll > distToEntry) {
+        var stepsIntoSafe = roll - distToEntry - 1;
+        if (stepsIntoSafe < SAFE_LEN) {
+            return { valid: true, finalWhere: 'safe', finalSafe: stepsIntoSafe };
+        } else if (stepsIntoSafe === SAFE_LEN) {
+            return { valid: true, finalWhere: 'home' };
+        } else {
+            return { valid: false };
+        }
+    } else {
+        var finalPos = mod(startIdx + roll, TRACK_LEN);
+        var sl = slideFrom(finalPos, playerIndex);
+        if (sl) {
+            return { valid: true, finalWhere: 'track', finalTrack: sl.end, slide: sl };
+        } else {
+            return { valid: true, finalWhere: 'track', finalTrack: finalPos };
+        }
+    }
+}
+
+/* ===== Execute move / AI / win ===== */
+function doMove(playerIndex,move){
+  var P=state.players[playerIndex];
+  var occT = occupancy().occT;
+
+  function findAndBump(trackIndex) {
+      var occ = occT.get(trackIndex);
+      if(occ && occ.player !== playerIndex) {
+          log("Bumped "+state.players[occ.player].name);
+          sendPawnToStart(occ.player, occ.pawn);
+      }
+  }
+
+  if(move.to.where==='track'){
+    if(move.slide){
+        for(var i=0;i<move.slide.len;i++){
+            var idx=mod(move.slide.start+i,TRACK_LEN);
+            findAndBump(idx);
+        }
+    }
+    findAndBump(move.to.t);
+  }
+  
+  var pawn=P.pawns[move.pawn];
+  pawn.where = move.to.where;
+  pawn.t = move.to.t !== undefined ? move.to.t : null;
+  pawn.s = move.to.s !== undefined ? move.to.s : null;
+  
+  drawPieces();
+  if(move.slide) log(P.name+" slid "+move.slide.len+" spaces");
+
+  var allHome = P.pawns.every(p => p.where === 'home');
+  if(allHome && !P.finished){
+      P.finished = true;
+      announceWin(playerIndex);
+  }
+}
+
+function sendPawnToStart(playerIndex,pawnIndex){var pw=state.players[playerIndex].pawns[pawnIndex]; pw.where='start'; pw.t=null; pw.s=null;}
+
+function pickAIMove(playerIndex,moves){
+  function score(m){
+    var sc=0;
+    if(m.to.where==='home') sc+=100;
+    
+    var occT = occupancy().occT;
+    if (m.to.where === 'track') {
+        var bumpTarget = occT.get(m.to.t);
+        if(bumpTarget && bumpTarget.player !== playerIndex) sc+=40;
+    }
+
+    if(m.from&&m.from.where==='start') sc+=25;
+    if(m.slide) sc+=10;
+    
+    if(m.to.where==='track'){
+        var entry = SAFE_LANES[playerIndex].entry;
+        var d = mod(entry - m.to.t, TRACK_LEN);
+        sc+=(60-d)*0.2;
+    } else if(m.to.where==='safe'){sc+=(m.to.s+1)*2;}
+    sc+=rnd()*1.5;
+    return sc;
+  }
+  var best=moves[0],bestS=-1e9,i,s; for(i=0;i<moves.length;i++){s=score(moves[i]); if(s>bestS){best=moves[i];bestS=s;}}
+  log(state.players[playerIndex].name+" (AI) moved pawn "+(best.pawn+1)); return best;
+}
+
+function isGameOver(){
+    var active_players = state.players.filter(p => p.active && !p.finished).length;
+    return state.players.filter(p=>p.active).length > 1 && active_players <= 1;
+}
+function announceWin(pi){
+  document.getElementById('status').textContent=state.players[pi].name+" wins!";
+  log("🏆 "+state.players[pi].name+" wins!");
+  
+  if (isGameOver()) {
+    log("🏁 Game Over!");
+    document.getElementById('roll').disabled=true;
+  }
+}
+
+/* ===== afterRoll + enablePawnSelection ===== */
+function afterRoll(result){
+  var p = curPlayer();
+  if (!p || !p.active || p.finished) {
+      nextTurn();
+      return;
+  }
+  var moves = legalMovesFor(p.id, result);
+
+  if(result !== 6) p.sixes = 0;
+
+  if(moves.length===0){
+    log("No legal moves for "+p.name);
+    if(result === 6){
+        p.sixes = (p.sixes || 0) + 1;
+        if (p.sixes >= 3) {
+            log(p.name + " rolled three 6s — turn ends.");
+            p.sixes = 0;
+            nextTurn();
+            return;
+        }
+        document.getElementById('status').textContent = p.name+" gets another roll (no moves)";
+        state.awaitingRoll = true;
+        document.getElementById('roll').disabled = false;
+        if (p.isAI) setTimeout(() => document.getElementById('roll').click(), 600);
+    } else {
+        nextTurn();
+    }
+    return;
+  }
+
+  document.getElementById('status').textContent = p.name+" — choose a piece to move";
+
+  if(p.isAI){
+    var mv = pickAIMove(p.id, moves);
+    doMove(p.id, mv);
+    if(result===6){
+      p.sixes = (p.sixes || 0) + 1;
+      if (p.sixes >= 3) {
+          log(p.name + " rolled three 6s — turn ends.");
+          p.sixes = 0;
+          nextTurn();
+          return;
+      }
+      document.getElementById('status').textContent = p.name+" rolls again";
+      state.awaitingRoll = true;
+      document.getElementById('roll').disabled = false;
+      setTimeout(() => document.getElementById('roll').click(), 600);
+    }else{
+      nextTurn();
+    }
+    return;
+  }
+
+  enablePawnSelection(p.id, moves, result);
+}
+
+function enablePawnSelection(playerIndex, moves, roll){
+  document.querySelectorAll('.piece').forEach(el => el.classList.add('locked'));
+  
+  var validPawns = new Set(moves.map(m => m.pawn));
+  var playerPieces = document.querySelectorAll('.piece[data-player="'+playerIndex+'"]');
+
+  playerPieces.forEach(el => {
+    const pawnIdx = Number(el.getAttribute('data-pawn'));
+
+    if (validPawns.has(pawnIdx)) {
+        el.classList.remove('locked');
+        el.classList.add('glow');
+        el.onclick = function(){
+          document.querySelectorAll('.piece').forEach(p => {
+              p.classList.remove('glow', 'locked');
+              p.onclick=null;
+          });
+          
+          const mv = moves.find(m => m.pawn === pawnIdx);
+          doMove(playerIndex, mv);
+          
+          var p = curPlayer();
+          if(roll===6){
+            p.sixes = (p.sixes || 0) + 1;
+            if (p.sixes >= 3) {
+                log(p.name + " rolled three 6s — turn ends.");
+                p.sixes = 0;
+                nextTurn();
+                return;
+            }
+            document.getElementById('status').textContent = p.name+" rolls again";
+            state.awaitingRoll = true;
+            document.getElementById('roll').disabled = false;
+          }else{
+            nextTurn();
+          }
+        };
+    }
+  });
+}
+
+/* ===== Events ===== */
+document.getElementById('roll').addEventListener('click', function(){
+  if(isGameOver() || !state.awaitingRoll) return;
+  state.awaitingRoll=false;
+  rollDice();
+});
+document.getElementById('newGame').addEventListener('click', function(){
+  document.getElementById('setupModal').classList.remove('hidden');
+});
+document.getElementById('reset').addEventListener('click', function(){
+  if(!state.players.length || state.players.filter(p=>p.active).length === 0){
+      document.getElementById('setupModal').classList.remove('hidden');
+      return;
+  }
+  if(newStateFromSetup()) document.getElementById('setupModal').classList.add('hidden');
+});
+document.getElementById('start').addEventListener('click', function(){
+  if(newStateFromSetup()) document.getElementById('setupModal').classList.add('hidden');
+});
+
+/* ===== Init ===== */
+function init(){
+  buildSetupUI();
+  drawBoard();
+  updateTurnUI();
+  document.getElementById('roll').disabled=true;
+}
+init();
+</script>
+</body>
+</html>
